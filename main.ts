@@ -21,9 +21,15 @@ function fail(message: string): never {
 
 const pattern = /^https:\/\/(x\.com|twitter\.com)\/([A-Za-z0-9_]{1,15})\/status\/([0-9]{5,})\/?$/;
 
+const placeholder = "https://x.com/<handle>/status/<id>";
+
 function tidy(raw: unknown): string {
   if (typeof raw !== "string") fail("each post must be text");
-  const match = pattern.exec((raw as string).trim());
+  const text = (raw as string).trim();
+  // The starter placeholder is not a real post yet; let it pass
+  // through untouched so a fresh repository still runs cleanly.
+  if (text === placeholder) return text;
+  const match = pattern.exec(text);
   if (!match) fail("not an X post address: " + String(raw));
   return "https://x.com/" + match[2] + "/status/" + match[3];
 }
@@ -41,5 +47,16 @@ if (list.length < 1 || list.length > 4) fail("need between 1 and 4 posts");
 
 const addresses = list.map(tidy);
 
+// One address per pool post: drop a repeated status id, keeping
+// the first time it appears, so the output list stays honest.
+const unique: string[] = [];
+for (const address of addresses) {
+  const tail = address.slice(address.lastIndexOf("/") + 1);
+  const already = unique.some(
+    (kept) => kept.slice(kept.lastIndexOf("/") + 1) === tail,
+  );
+  if (!already) unique.push(address);
+}
+
 mkdirSync(target, { recursive: true });
-writeFileSync(join(target, "POSTS.json"), JSON.stringify({ posts: addresses }, null, 2) + "\n");
+writeFileSync(join(target, "POSTS.json"), JSON.stringify({ posts: unique }, null, 2) + "\n");
